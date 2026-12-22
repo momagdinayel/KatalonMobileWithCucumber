@@ -1,0 +1,32 @@
+name: Validate project
+
+# Katalon Studio, Appium and an Android emulator cannot be run on a hosted runner,
+# so this workflow only checks that the project files are consistent.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Project, object-repository and profile files are well-formed XML
+        run: |
+          sudo apt-get install -y -qq libxml2-utils
+          find . -path ./.git -prune -o \( -name '*.prj' -o -name '*.rs' -o -name '*.glbl' \) -print0 \
+            | xargs -0 xmllint --noout
+
+      - name: Every findTestObject() in the step definitions has an Object Repository file
+        run: |
+          grep -rhoE "findTestObject\('[^']+'\)" Include/scripts | sed -E "s/findTestObject\('([^']+)'\)/\1/" | sort -u \
+            | while read -r obj; do
+                [ -f "${obj}.rs" ] || { echo "::error::Missing ${obj}.rs"; exit 1; }
+              done
+
+      - name: The APK referenced by the steps exists
+        run: test -s app/General_Store.apk
